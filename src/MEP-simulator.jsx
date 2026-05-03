@@ -890,7 +890,7 @@ function HVACMatrixView({ buildings }) {
               <tr key={z.id + i} style={{ borderBottom: `1px solid ${T.ghostLight}` }}>
                 <td style={{ padding: "8px", color: T.textDim }}>{z.building}</td>
                 <td style={{ padding: "8px", color: T.white, fontWeight: 600 }}>{z.name || z.type}</td>
-                <td style={{ padding: "8px" }}><Badge>{z.type}</Badge></td>
+                <td style={{ padding: "8px" }}><Badge>{[...ZONE_TYPES.depot, ...ZONE_TYPES.station].find(t => t.id === z.type)?.label || z.type}</Badge></td>
                 <td style={{ padding: "8px", color: T.text, fontFamily: "'JetBrains Mono', monospace" }}>{z.surface * z.floors} m²</td>
                 <td style={{ padding: "8px" }}><StatusBadge value={mx.heating} /></td>
                 <td style={{ padding: "8px" }}><StatusBadge value={mx.cooling} /></td>
