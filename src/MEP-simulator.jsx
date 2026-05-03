@@ -1723,8 +1723,8 @@ function SparePartsView({ installedQty }) {
           { label: "MTBF-based (corrective)", value: corrective.length, color: T.amber },
           { label: "Scheduled (preventive)", value: scheduled.length, color: T.green },
           { label: "Critical items", value: criticalRows.length, color: T.red },
-          { label: `Total cost / ${horizon} yr`, value: (() => { const t = rows.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${t.toLocaleString('fr-FR')} €` : "—"; })(), color: T.green },
-          { label: "Avg. annual cost", value: (() => { const t = rows.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${Math.round(t / horizon).toLocaleString('fr-FR')} €/yr` : "—"; })(), color: T.amber },
+          { label: `Total cost / ${horizon} yr`, value: (() => { const t = rows.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${t.toLocaleString('en-US')} €` : "—"; })(), color: T.green },
+          { label: "Avg. annual cost", value: (() => { const t = rows.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${Math.round(t / horizon).toLocaleString('en-US')} €/yr` : "—"; })(), color: T.amber },
         ].map(k => (
           <div key={k.label} style={{ padding: "14px 16px", borderRadius: 8, background: T.surfLow, textAlign: "center", borderLeft: `4px solid ${k.color}`, boxShadow: "0 1px 4px rgba(0,0,0,0.05)" }}>
             <div style={{ fontSize: 22, fontWeight: 800, color: k.color, fontFamily: "'JetBrains Mono'" }}>{k.value}</div>
@@ -1797,7 +1797,7 @@ function SparePartsView({ installedQty }) {
                   </td>
                   <td style={{ padding: "8px 10px", textAlign: "right" }}>
                     {r.totalCost !== null
-                      ? <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 800, color: T.amber, fontSize: 13 }}>{r.totalCost.toLocaleString('fr-FR')} €</span>
+                      ? <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 800, color: T.amber, fontSize: 13 }}>{r.totalCost.toLocaleString('en-US')} €</span>
                       : <span style={{ color: T.textMuted, fontSize: 11 }}>—</span>}
                   </td>
                   <td style={{ padding: "8px 10px", textAlign: "center", fontFamily: "'JetBrains Mono'", color: r.repTime >= 8 ? T.amber : T.text }}>
@@ -1822,7 +1822,7 @@ function SparePartsView({ installedQty }) {
             <span>Annual demand: <strong style={{ color: T.amber }}>{sorted.reduce((a, r) => a + r.annualDemand, 0).toFixed(1)} units/yr</strong></span>
             <span>{horizon}-yr units: <strong style={{ color: T.green }}>{Math.ceil(sorted.reduce((a, r) => a + r.horizonDemand, 0))}</strong></span>
             <span>{horizon}-yr cost: <strong style={{ color: T.amber }}>
-              {(() => { const t = sorted.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${t.toLocaleString('fr-FR')} €` : "prices not set"; })()}
+              {(() => { const t = sorted.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${t.toLocaleString('en-US')} €` : "prices not set"; })()}
             </strong></span>
           </div>
         )}
@@ -1847,34 +1847,34 @@ export default function MEPSimulator() {
   const [climate, setClimate] = useState("paris");
 
   const [depotBuildings, setDepotBuildings] = useState([
-    { id: uid(), name: "Bâtiment A — Ateliers", totalSurface: 3000, zones: [
-      { id: uid(), type: "atelier", name: "Atelier Principal", surface: 2000, height: 10, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 30 },
-      { id: uid(), type: "magasin", name: "Magasin Pièces", surface: 500, height: 6, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 3 },
-      { id: uid(), type: "local_tech", name: "Local TGBT", surface: 80, height: 4, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
+    { id: uid(), name: "Building A — Workshops", totalSurface: 3000, zones: [
+      { id: uid(), type: "atelier", name: "Main Workshop", surface: 2000, height: 10, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 30 },
+      { id: uid(), type: "magasin", name: "Parts Storage", surface: 500, height: 6, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 3 },
+      { id: uid(), type: "local_tech", name: "MV/LV Switchroom", surface: 80, height: 4, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
     ]},
-    { id: uid(), name: "Bâtiment B — Administration", totalSurface: 1200, zones: [
-      { id: uid(), type: "bureau", name: "Bureaux RDC", surface: 300, height: 3, floors: 1, officesPerFloor: 10, officeSurface: 15, occupants: 20 },
-      { id: uid(), type: "bureau", name: "Bureaux R+1", surface: 300, height: 3, floors: 1, officesPerFloor: 10, officeSurface: 15, occupants: 20 },
-      { id: uid(), type: "pcc", name: "PCC", surface: 200, height: 3.5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 12 },
-      { id: uid(), type: "salle_reunion", name: "Salles de réunion", surface: 120, height: 3, floors: 1, officesPerFloor: 3, officeSurface: 40, occupants: 30 },
-      { id: uid(), type: "sanitaire", name: "Sanitaires & Vestiaires", surface: 100, height: 3, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
+    { id: uid(), name: "Building B — Administration", totalSurface: 1200, zones: [
+      { id: uid(), type: "bureau", name: "Ground Floor Offices", surface: 300, height: 3, floors: 1, officesPerFloor: 10, officeSurface: 15, occupants: 20 },
+      { id: uid(), type: "bureau", name: "1st Floor Offices", surface: 300, height: 3, floors: 1, officesPerFloor: 10, officeSurface: 15, occupants: 20 },
+      { id: uid(), type: "pcc", name: "OCC", surface: 200, height: 3.5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 12 },
+      { id: uid(), type: "salle_reunion", name: "Meeting Rooms", surface: 120, height: 3, floors: 1, officesPerFloor: 3, officeSurface: 40, occupants: 30 },
+      { id: uid(), type: "sanitaire", name: "Restrooms & Locker Rooms", surface: 100, height: 3, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
     ]},
   ]);
 
   const [stationBuildings, setStationBuildings] = useState([
-    { id: uid(), name: "Station Type — Souterraine", totalSurface: 2500, zones: [
-      { id: uid(), type: "quai_sout", name: "Quais", surface: 800, height: 5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 200 },
-      { id: uid(), type: "hall", name: "Hall voyageurs", surface: 400, height: 4, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 150 },
-      { id: uid(), type: "local_tech_st", name: "Local technique signalisation", surface: 60, height: 3.5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
-      { id: uid(), type: "local_telecom", name: "Local télécom", surface: 30, height: 3.5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
-      { id: uid(), type: "pcl", name: "PCL Station", surface: 25, height: 3, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 2 },
-      { id: uid(), type: "billetterie", name: "Guichet", surface: 20, height: 3, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 2 },
+    { id: uid(), name: "Underground Station — Type", totalSurface: 2500, zones: [
+      { id: uid(), type: "quai_sout", name: "Platforms", surface: 800, height: 5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 200 },
+      { id: uid(), type: "hall", name: "Passenger Concourse", surface: 400, height: 4, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 150 },
+      { id: uid(), type: "local_tech_st", name: "Signalling Technical Room", surface: 60, height: 3.5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
+      { id: uid(), type: "local_telecom", name: "Telecom Room", surface: 30, height: 3.5, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 0 },
+      { id: uid(), type: "pcl", name: "Station Control Room (SCC)", surface: 25, height: 3, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 2 },
+      { id: uid(), type: "billetterie", name: "Ticket Counter", surface: 20, height: 3, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 2 },
     ]},
   ]);
 
   const addBuilding = (setter, category) => {
     const defZone = ZONE_TYPES[category][0];
-    setter(prev => [...prev, { id: uid(), name: `Nouveau bâtiment`, totalSurface: 500, zones: [{ id: uid(), type: defZone.id, name: "", surface: 200, height: category === "depot" ? 8 : 4, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 5 }] }]);
+    setter(prev => [...prev, { id: uid(), name: `New building`, totalSurface: 500, zones: [{ id: uid(), type: defZone.id, name: "", surface: 200, height: category === "depot" ? 8 : 4, floors: 1, officesPerFloor: 0, officeSurface: 15, occupants: 5 }] }]);
   };
 
   const allBuildings = [...depotBuildings, ...stationBuildings];
