@@ -48,12 +48,12 @@ const fmtM3 = (v) => v === 0 ? "—" : `${Math.round(v).toLocaleString()} m³/h`
 
 const MEP_MODULES = [
   { id: "hvac", label: "HVAC", icon: "❄️", active: true },
-  { id: "fire", label: "Fire Detection", icon: "🔥", active: false },
-  { id: "tvs", label: "Tunnel Ventilation", icon: "🌀", active: false },
-  { id: "tunnel_light", label: "Tunnel Lighting", icon: "💡", active: false },
-  { id: "depot_light", label: "Depot Lighting", icon: "🏭", active: false },
-  { id: "pumps", label: "Sump Pumps", icon: "💧", active: false },
-  { id: "escalator", label: "Escalators", icon: "🪜", active: false },
+  { id: "fire", label: "Fire Detection", icon: "🔥", active: true },
+  { id: "tvs", label: "Tunnel Ventilation", icon: "🌀", active: true },
+  { id: "tunnel_light", label: "Tunnel Lighting", icon: "💡", active: true },
+  { id: "depot_light", label: "Depot Lighting", icon: "🏭", active: true },
+  { id: "pumps", label: "Sump Pumps", icon: "💧", active: true },
+  { id: "escalator", label: "Escalators", icon: "🪜", active: true },
 ];
 
 const ZONE_TYPES = {
@@ -111,6 +111,26 @@ const LOAD_DATA = {
   local_telecom: { coolWm2: 250, heatWm2: 15, airChanges: 10, tSummer: 25, tWinter: 5 },
 };
 
+// Maps each zone type to the EQUIPMENT_TREE assemblies it requires.
+// method "perM2"   → qty = max(1, ceil(totalSurface * rate))
+// method "perZone" → qty = rate  (fixed count regardless of size)
+const HVAC_SIZING_MAP = {
+  atelier:       [{ assembly: "ahu",       method: "perM2",   rate: 1/500  }],
+  bureau:        [{ assembly: "split",     method: "perM2",   rate: 1/40   }],
+  pcc:           [{ assembly: "precision", method: "perZone", rate: 2      }], // N+1
+  local_tech:    [{ assembly: "split",     method: "perZone", rate: 1      }],
+  magasin:       [],
+  sanitaire:     [],
+  salle_reunion: [{ assembly: "split",     method: "perM2",   rate: 1/60   }],
+  quai_sout:     [],
+  quai_aerien:   [],
+  hall:          [{ assembly: "ahu",       method: "perM2",   rate: 1/600  }],
+  local_tech_st: [{ assembly: "precision", method: "perZone", rate: 2      }], // N+1
+  pcl:           [{ assembly: "precision", method: "perZone", rate: 1      }],
+  billetterie:   [{ assembly: "split",     method: "perZone", rate: 1      }],
+  local_telecom: [{ assembly: "precision", method: "perZone", rate: 1      }],
+};
+
 const CLIMATE_ZONES = [
   { id: "paris", label: "Paris / Île-de-France", tExtHiver: -7, tExtEte: 35, hr: 50 },
   { id: "lyon", label: "Lyon / Rhône-Alpes", tExtHiver: -10, tExtEte: 36, hr: 50 },
@@ -122,6 +142,33 @@ const CLIMATE_ZONES = [
   { id: "montreal", label: "Montreal / Canada", tExtHiver: -25, tExtEte: 33, hr: 55 },
   { id: "custom", label: "Custom...", tExtHiver: 0, tExtEte: 35, hr: 50 },
 ];
+
+// ─── MODULE TABS ─────────────────────────────────────────────────────────────
+
+const _BASE = [
+  { id: "config_depot",   label: "Depot",   icon: "🏭" },
+  { id: "config_station", label: "Station", icon: "🚇" },
+];
+const _HVAC_EXTRA = [
+  { id: "matrix",       label: "HVAC Matrix", icon: "📋" },
+  { id: "dimensioning", label: "Sizing",       icon: "📐" },
+  { id: "equipment",    label: "Equipment",    icon: "⚙️" },
+  { id: "summary",      label: "Summary",      icon: "📊" },
+];
+const _ANALYSIS = [
+  { id: "maintenance", label: "Preventive Maintenance", icon: "🔧" },
+  { id: "lru",         label: "Equipment Tree",         icon: "🗂" },
+];
+const _SPARE = [{ id: "spareparts", label: "Spare Parts", icon: "📦" }];
+const MODULE_TABS = {
+  hvac:         [..._BASE, ..._HVAC_EXTRA, ..._SPARE, ..._ANALYSIS],
+  fire:         [..._BASE, ..._ANALYSIS],
+  tvs:          [..._BASE, ..._ANALYSIS],
+  tunnel_light: [..._BASE, ..._ANALYSIS],
+  depot_light:  [..._BASE, ..._ANALYSIS],
+  pumps:        [..._BASE, ..._ANALYSIS],
+  escalator:    [..._BASE, ..._ANALYSIS],
+};
 
 // ─── MAINTENANCE PLAN ────────────────────────────────────────────────────────
 
@@ -552,6 +599,88 @@ const EQUIPMENT_TREE = [
     ]},
   ]},
 ];
+
+// ─── LRU INDICATIVE PRICE DATABASE (€ excl. VAT, European B2B market 2024-2025)
+// Sources: asb-drives.eu (ABB VFDs), topfiltre.com/europeventilation.com (filters),
+//          homeguide.com/hvac.com (PCB), Belimo/Zoro ($→€ @0.92), sectoral knowledge.
+// All prices are indicative — adjust to your actual contracted prices.
+const LRU_PRICES = {
+  // ── SPLIT ──
+  "Air filter (G4 class)":                      15,
+  "Condensate pan + drain pipe":                 55,
+  "Indoor fan motor (DC brushless)":            145,
+  "Electronic expansion valve (EEV)":           220,
+  "PCB control board (indoor unit)":            280,
+  "Scroll compressor (outdoor unit)":           980,
+  "Outdoor fan motor + propeller":              175,
+  "Filter drier (liquid line)":                  30,
+  "Run capacitor (fan / compressor)":            18,
+  "Refrigerant charge (R410A / R32)":            22,   // €/kg
+  // ── VRV/VRF ──
+  "Inverter scroll compressor":                2800,
+  "4-way reversing valve":                      320,
+  "EEV – branch box":                           250,
+  "Oil separator":                              450,
+  "Outdoor unit PCB (inverter board)":          580,
+  "HP / LP pressure switches":                   85,
+  "POE compressor oil":                          45,
+  // ── AHU ──
+  "Pre-filter G4 (EU4)":                         22,
+  "Fine filter F7 (ePM1 55%)":                   90,
+  "Supply fan motor (EC / IE3)":               1200,
+  "Return fan motor (EC / IE3)":               1200,
+  "V-belt drive set":                            45,
+  "Cooling coil (chilled water)":              3500,
+  "Heating coil (LPHW)":                       2800,
+  "Motorized 3-way valve + actuator":           420,   // Belimo LMB24 ~€200 actuator + valve
+  "Variable frequency drive (VFD)":            1950,   // ACH580 15 kW = €1707, avg ~€1950
+  "AHU control panel + T°/RH/DP sensors":      4800,
+  // ── CHILLER ──
+  "Scroll / screw compressor":                 6500,
+  "Plate heat exchanger (evaporator)":         3200,
+  "Air-cooled condenser coil + fans":          4500,
+  "Primary circulation pump":                  1100,
+  "Expansion vessel + safety valve":            280,
+  "Filter drier (refrigerant circuit)":          95,
+  "Chiller microprocessor controller":         3800,
+  // ── PRECISION COOLING ──
+  "Precision scroll compressor":               3200,
+  "T°/RH precision sensor (calibrated)":        480,
+  "Electronic expansion valve (EEV)":           280,   // duplicate label handled by assembly context
+  "Precision filter G4 (EC fan unit)":           28,
+  "Control PCB + display":                      950,
+};
+
+// ─── SPARE PARTS UTILITIES ───────────────────────────────────────────────────
+
+function parseLifeToYears(life) {
+  if (!life) return null;
+  const s = life.toLowerCase();
+  if (s.includes("single use")) return null;
+  if (s.includes("3 month")) return 0.25;
+  if (s.includes("6 month")) return 0.5;
+  const rangeMatch = s.match(/(\d+)[–\-](\d+)\s*year/);
+  if (rangeMatch) return (parseInt(rangeMatch[1]) + parseInt(rangeMatch[2])) / 2;
+  const yearMatch = s.match(/[>≥]?\s*(\d+)\s*[,\s]?\d*\s*year/);
+  if (yearMatch) return parseInt(yearMatch[1]);
+  return null;
+}
+
+function computeInstalledQty(buildings) {
+  const qty = {};
+  buildings.forEach(b => {
+    b.zones.forEach(z => {
+      const totalSurface = z.surface * z.floors;
+      (HVAC_SIZING_MAP[z.type] || []).forEach(m => {
+        const count = m.method === "perM2"
+          ? Math.max(1, Math.ceil(totalSurface * m.rate))
+          : Math.ceil(m.rate);
+        qty[m.assembly] = (qty[m.assembly] || 0) + count;
+      });
+    });
+  });
+  return qty;
+}
 
 // ─── COMPONENTS ──────────────────────────────────────────────────────────────
 
@@ -1068,21 +1197,10 @@ function SummaryView({ buildings, climate }) {
 
 // ─── MAINTENANCE VIEW ────────────────────────────────────────────────────────
 
-function MaintenanceView() {
-  const [filterSys, setFilterSys] = useState("all");
+function MaintenanceView({ module }) {
   const [filterFreq, setFilterFreq] = useState("all");
   const [search, setSearch] = useState("");
 
-  const SYS_OPTIONS = [
-    { value:"all", label:"All systems" },
-    { value:"hvac", label:"❄️ HVAC" },
-    { value:"fire", label:"🔥 Fire Detection" },
-    { value:"tvs", label:"🌀 Tunnel Ventilation" },
-    { value:"tunnel_light", label:"💡 Tunnel Lighting" },
-    { value:"depot_light", label:"🏭 Depot Lighting" },
-    { value:"pumps", label:"💧 Sump Pumps" },
-    { value:"escalator", label:"🪜 Escalators" },
-  ];
   const FREQ_OPTIONS = [
     { value:"all", label:"All frequencies" },
     { value:"4", label:"Monthly (4 wks)" },
@@ -1093,8 +1211,9 @@ function MaintenanceView() {
     { value:"520", label:"Long-term (>2 years)" },
   ];
 
-  const filtered = MAINTENANCE_PLAN.filter(t => {
-    if (filterSys !== "all" && t.sys !== filterSys) return false;
+  const planTasks = MAINTENANCE_PLAN.filter(t => t.sys === module);
+
+  const filtered = planTasks.filter(t => {
     if (filterFreq !== "all") {
       if (filterFreq === "520") { if (t.freq < 104) return false; }
       else { if (String(t.freq) !== filterFreq) return false; }
@@ -1103,14 +1222,15 @@ function MaintenanceView() {
     return true;
   });
 
-  // KPIs annuels
-  const annualTasks = MAINTENANCE_PLAN.reduce((acc, t) => acc + 52 / t.freq, 0);
-  const annualHours = MAINTENANCE_PLAN.reduce((acc, t) => acc + (52 / t.freq) * t.duree * t.tech, 0);
-  const bySys = SYS_OPTIONS.filter(s => s.value !== "all").map(s => {
-    const tasks = MAINTENANCE_PLAN.filter(t => t.sys === s.value);
-    const h = tasks.reduce((acc, t) => acc + (52 / t.freq) * t.duree * t.tech, 0);
-    return { ...s, hours: h, count: tasks.length };
-  }).filter(s => s.count > 0);
+  // KPIs scoped to this module
+  const annualTasks = planTasks.reduce((acc, t) => acc + 52 / t.freq, 0);
+  const annualHours = planTasks.reduce((acc, t) => acc + (52 / t.freq) * t.duree * t.tech, 0);
+  const byEquip = Object.values(planTasks.reduce((acc, t) => {
+    if (!acc[t.equip]) acc[t.equip] = { equip: t.equip, icon: t.icon, hours: 0, count: 0 };
+    acc[t.equip].hours += (52 / t.freq) * t.duree * t.tech;
+    acc[t.equip].count++;
+    return acc;
+  }, {}));
 
   const freqColor = (f) => FREQ_COLOR[f] || "#6b7280";
   const freqLabel = (f) => FREQ_LABEL[f] || `${f} sem.`;
@@ -1120,7 +1240,7 @@ function MaintenanceView() {
       {/* ── KPI GLOBAUX ── */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px,1fr))", gap:10, marginBottom:24 }}>
         {[
-          { label:"Total tasks", value: MAINTENANCE_PLAN.length, unit:"", color: T.cyan },
+          { label:"Total tasks", value: planTasks.length, unit:"", color: T.cyan },
           { label:"Interventions / year", value: Math.round(annualTasks), unit:"", color: T.cyanText },
           { label:"Technician-hours / year", value: Math.round(annualHours), unit:"h", color: T.amber },
           { label:"FTE required", value: Math.ceil(annualHours / 48 / 46), unit:"FTE", color: T.green },
@@ -1132,14 +1252,14 @@ function MaintenanceView() {
         ))}
       </div>
 
-      {/* ── CHARGES PAR SYSTÈME ── */}
-      <Card title="⏱ Annual maintenance workload by system" accent={T.cyan} style={{ marginBottom:20 }}>
+      {/* ── CHARGES PAR ÉQUIPEMENT ── */}
+      <Card title="⏱ Annual maintenance workload by equipment" accent={T.cyan} style={{ marginBottom:20 }}>
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(220px,1fr))", gap:10 }}>
-          {bySys.map(s => {
-            const pct = Math.round(s.hours / annualHours * 100);
+          {byEquip.map(s => {
+            const pct = annualHours > 0 ? Math.round(s.hours / annualHours * 100) : 0;
             return (
-              <div key={s.value} style={{ padding:"12px 14px", borderRadius:8, background:T.surfHigh, border:`1px solid ${T.ghost}` }}>
-                <div style={{ fontSize:12, fontWeight:700, color:T.white, marginBottom:8 }}>{s.label}</div>
+              <div key={s.equip} style={{ padding:"12px 14px", borderRadius:8, background:T.surfHigh, border:`1px solid ${T.ghost}` }}>
+                <div style={{ fontSize:12, fontWeight:700, color:T.white, marginBottom:8 }}>{s.icon} {s.equip}</div>
                 <div style={{ fontSize:11, color:T.textDim, marginBottom:6 }}>{s.count} tasks · <strong style={{ color:T.amber }}>{Math.round(s.hours)} tech-h/year</strong></div>
                 <div style={{ height:6, borderRadius:3, background:T.surfBright, overflow:"hidden" }}>
                   <div style={{ height:"100%", width:`${pct}%`, borderRadius:3, background:T.gradCyan }} />
@@ -1153,13 +1273,6 @@ function MaintenanceView() {
 
       {/* ── FILTRES ── */}
       <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:16, alignItems:"flex-end" }}>
-        <div style={{ display:"flex", flexDirection:"column", gap:4 }}>
-          <span style={{ fontSize:10, color:T.textDim, fontFamily:"'Space Grotesk'", letterSpacing:"0.05em", textTransform:"uppercase" }}>System</span>
-          <select value={filterSys} onChange={e => setFilterSys(e.target.value)}
-            style={{ padding:"7px 10px", borderRadius:6, background:T.surfLow, color:T.text, fontSize:12, border:`1px solid ${T.ghost}`, outline:"none", fontFamily:"'Space Grotesk'" }}>
-            {SYS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </div>
         <div style={{ display:"flex", flexDirection:"column", gap:4 }}>
           <span style={{ fontSize:10, color:T.textDim, fontFamily:"'Space Grotesk'", letterSpacing:"0.05em", textTransform:"uppercase" }}>Frequency</span>
           <select value={filterFreq} onChange={e => setFilterFreq(e.target.value)}
@@ -1193,7 +1306,7 @@ function MaintenanceView() {
                   onMouseEnter={e => e.currentTarget.style.background = T.cyanGlow}
                   onMouseLeave={e => e.currentTarget.style.background = i % 2 === 1 ? T.surfHigh + "60" : "transparent"}>
                   <td style={{ padding:"10px 10px", whiteSpace:"nowrap" }}>
-                    <Badge color={T.cyan} bg={T.cyanGlow}>{t.icon} {SYS_OPTIONS.find(s => s.value === t.sys)?.label.split(" ").slice(1).join(" ")}</Badge>
+                    <Badge color={T.cyan} bg={T.cyanGlow}>{t.icon} {t.cat}</Badge>
                   </td>
                   <td style={{ padding:"10px 10px", color:T.white, fontWeight:600, fontSize:11, minWidth:180 }}>{t.equip}</td>
                   <td style={{ padding:"10px 10px", color:T.text, lineHeight:1.5, minWidth:280 }}>{t.tache}</td>
@@ -1251,16 +1364,14 @@ function MaintenanceView() {
 
 // ─── EQUIPMENT TREE VIEW ─────────────────────────────────────────────────────
 
-function EquipmentTreeView() {
-  const [selectedSys, setSelectedSys] = useState("all");
+function EquipmentTreeView({ module, installedQty = {} }) {
   const [expandedAssemblies, setExpandedAssemblies] = useState({});
 
-  const systems = EQUIPMENT_TREE.map(s => ({ id: s.sys, label: s.label, icon: s.icon }));
-  const filtered = selectedSys === "all" ? EQUIPMENT_TREE : EQUIPMENT_TREE.filter(s => s.sys === selectedSys);
+  const filtered = EQUIPMENT_TREE.filter(s => s.sys === module);
 
   const toggleAssembly = (key) => setExpandedAssemblies(prev => ({ ...prev, [key]: !prev[key] }));
 
-  const isExpanded = (key) => expandedAssemblies[key] !== false; // default expanded
+  const isExpanded = (key) => expandedAssemblies[key] !== false;
 
   const colW = {
     label:   "18%",
@@ -1298,18 +1409,16 @@ function EquipmentTreeView() {
     lineHeight: 1.5,
   });
 
-  // KPI totals
-  const totalAssemblies = EQUIPMENT_TREE.reduce((a, s) => a + s.assemblies.length, 0);
-  const totalLRUs = EQUIPMENT_TREE.reduce((a, s) => a + s.assemblies.reduce((b, asm) => b + asm.lrus.length, 0), 0);
-  const withMtbf = EQUIPMENT_TREE.reduce((a, s) => a + s.assemblies.reduce((b, asm) => b + asm.lrus.filter(l => l.mtbf).length, 0), 0);
+  const totalAssemblies = filtered.reduce((a, s) => a + s.assemblies.length, 0);
+  const totalLRUs = filtered.reduce((a, s) => a + s.assemblies.reduce((b, asm) => b + asm.lrus.length, 0), 0);
+  const withMtbf = filtered.reduce((a, s) => a + s.assemblies.reduce((b, asm) => b + asm.lrus.filter(l => l.mtbf).length, 0), 0);
 
   return (
     <div>
       {/* KPI Bar */}
       <div style={{ display:"flex", gap:12, marginBottom:16, flexWrap:"wrap" }}>
         {[
-          { label:"Systems", value: EQUIPMENT_TREE.length, color: T.cyan },
-          { label:"Equipment Assemblies", value: totalAssemblies, color: T.amber },
+          { label:"Equipment Assemblies", value: totalAssemblies, color: T.cyan },
           { label:"Total LRUs", value: totalLRUs, color: T.green },
           { label:"LRUs with MTBF", value: withMtbf, color: T.textDim },
         ].map(kpi => (
@@ -1321,26 +1430,6 @@ function EquipmentTreeView() {
             <div style={{ fontSize:22, fontWeight:800, color:kpi.color, fontFamily:"'Space Grotesk'" }}>{kpi.value}</div>
             <div style={{ fontSize:10, color:T.textDim, marginTop:2, fontFamily:"'Space Grotesk'", letterSpacing:"0.04em" }}>{kpi.label}</div>
           </div>
-        ))}
-      </div>
-
-      {/* System filter */}
-      <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:18 }}>
-        <button onClick={() => setSelectedSys("all")} style={{
-          padding:"5px 14px", borderRadius:4, fontSize:11, fontWeight:600, cursor:"pointer",
-          background: selectedSys === "all" ? T.cyan : "transparent",
-          color: selectedSys === "all" ? "#fff" : T.text,
-          border:`1px solid ${selectedSys === "all" ? T.cyan : T.ghost}`,
-          fontFamily:"'Space Grotesk'",
-        }}>All Systems</button>
-        {systems.map(s => (
-          <button key={s.id} onClick={() => setSelectedSys(s.id)} style={{
-            padding:"5px 14px", borderRadius:4, fontSize:11, fontWeight:600, cursor:"pointer",
-            background: selectedSys === s.id ? T.cyan : "transparent",
-            color: selectedSys === s.id ? "#fff" : T.text,
-            border:`1px solid ${selectedSys === s.id ? T.cyan : T.ghost}`,
-            fontFamily:"'Space Grotesk'",
-          }}>{s.icon} {s.label}</button>
         ))}
       </div>
 
@@ -1378,6 +1467,11 @@ function EquipmentTreeView() {
                     <div style={{ fontSize:12, fontWeight:700, color:T.white, fontFamily:"'Space Grotesk'" }}>{asm.label}</div>
                     <div style={{ fontSize:11, color:T.textDim, marginTop:1 }}>{asm.description}</div>
                   </div>
+                  {installedQty[asm.id] > 0 && (
+                    <span style={{ padding:"2px 10px", borderRadius:20, fontSize:10, fontWeight:700, background: T.cyanGlow, color: T.cyan, marginRight:6 }}>
+                      {installedQty[asm.id]} installed
+                    </span>
+                  )}
                   <span style={{
                     padding:"2px 10px", borderRadius:20, fontSize:10, fontWeight:700,
                     background: T.cyanDim, color: T.cyanText,
@@ -1458,6 +1552,293 @@ function EquipmentTreeView() {
   );
 }
 
+// ─── SPARE PARTS FORECAST VIEW ───────────────────────────────────────────────
+
+function SparePartsView({ installedQty }) {
+  const [opHours, setOpHours] = useState(7000);
+  const [horizon, setHorizon] = useState(5);
+  const [sortBy, setSortBy] = useState("demand");
+  const [filterType, setFilterType] = useState("all");
+  const [prices, setPrices] = useState(() => {
+    const init = {};
+    EQUIPMENT_TREE.find(s => s.sys === "hvac")?.assemblies.forEach(asm =>
+      asm.lrus.forEach(lru => { init[`${asm.id}::${lru.label}`] = LRU_PRICES[lru.label] ?? null; })
+    );
+    return init;
+  });
+  const setPrice = (key, val) => setPrices(p => ({ ...p, [key]: val === "" ? null : +val }));
+
+  const hvacTree = EQUIPMENT_TREE.find(s => s.sys === "hvac");
+  const totalInstalled = Object.values(installedQty).reduce((a, b) => a + b, 0);
+
+  if (!hvacTree || totalInstalled === 0) {
+    return (
+      <div style={{ padding: 60, textAlign: "center", color: T.textDim }}>
+        <div style={{ fontSize: 32, marginBottom: 12 }}>📦</div>
+        <p>Configure depot and station zones first — the sizing will automatically populate installed equipment quantities.</p>
+      </div>
+    );
+  }
+
+  const rows = [];
+  hvacTree.assemblies.forEach(asm => {
+    const qty = installedQty[asm.id] || 0;
+    if (qty === 0) return;
+    asm.lrus.forEach(lru => {
+      const totalUnits = qty * lru.qtyEq;
+      let annualDemand = 0;
+      let type = "conditional";
+      if (lru.mtbf) {
+        annualDemand = totalUnits * opHours / lru.mtbf;
+        type = "corrective";
+      } else {
+        const lifeYrs = parseLifeToYears(lru.life);
+        if (lifeYrs) { annualDemand = totalUnits / lifeYrs; type = "scheduled"; }
+      }
+      const priceKey = `${asm.id}::${lru.label}`;
+      const unitPrice = prices[priceKey] ?? null;
+      const horizonDemand = annualDemand * horizon;
+      const totalCost = unitPrice !== null && horizonDemand > 0 ? Math.ceil(horizonDemand) * unitPrice : null;
+      rows.push({
+        assembly: asm.label, assemblyId: asm.id,
+        label: lru.label, description: lru.description,
+        qtyPerUnit: lru.qtyEq, qtySysLabel: lru.qtySys,
+        installedUnits: qty, totalUnits, type,
+        annualDemand, horizonDemand,
+        priceKey, unitPrice, totalCost,
+        mtbf: lru.mtbf, life: lru.life,
+        repTime: lru.repTime, tech: lru.tech,
+        supplier: lru.supplier, ref: lru.ref,
+        isCritical: lru.repTime >= 4 || (lru.mtbf && lru.mtbf < 30000),
+      });
+    });
+  });
+
+  const typeColor  = { corrective: T.amber,   scheduled: T.cyan,    conditional: T.textMuted };
+  const typeBg     = { corrective: T.amberGlow, scheduled: T.cyanGlow, conditional: T.ghostLight };
+  const typeLabel  = { corrective: "MTBF",    scheduled: "Scheduled", conditional: "Conditional" };
+
+  const filtered = filterType === "all" ? rows : rows.filter(r => r.type === filterType);
+  const sorted = [...filtered].sort((a, b) =>
+    sortBy === "demand"   ? b.annualDemand - a.annualDemand :
+    sortBy === "assembly" ? a.assembly.localeCompare(b.assembly) :
+    a.type.localeCompare(b.type)
+  );
+
+  const corrective   = rows.filter(r => r.type === "corrective");
+  const scheduled    = rows.filter(r => r.type === "scheduled");
+  const criticalRows = rows.filter(r => r.isCritical && r.annualDemand > 0);
+
+  return (
+    <div>
+      {/* ── Installed equipment summary ── */}
+      <Card title="📊 Installed Equipment — Sized from Current Configuration" accent={T.cyan} style={{ marginBottom: 16 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {hvacTree.assemblies.map(asm => {
+            const qty = installedQty[asm.id] || 0;
+            return (
+              <div key={asm.id} style={{
+                padding: "10px 18px", borderRadius: 8, textAlign: "center", minWidth: 130,
+                background: qty > 0 ? T.cyanGlow : T.surfHigh,
+                border: `1px solid ${qty > 0 ? T.cyan + "40" : T.ghost}`,
+              }}>
+                <div style={{ fontSize: 24, fontWeight: 800, color: qty > 0 ? T.cyan : T.textMuted, fontFamily: "'JetBrains Mono'" }}>{qty}</div>
+                <div style={{ fontSize: 10, color: qty > 0 ? T.cyanText : T.textMuted, marginTop: 3, fontFamily: "'Space Grotesk'", lineHeight: 1.3 }}>{asm.label}</div>
+              </div>
+            );
+          })}
+        </div>
+        <p style={{ margin: "12px 0 0", fontSize: 11, color: T.textDim }}>
+          Quantities computed automatically from zone types and surface areas. Adjust zones in Depot / Station tabs to update.
+        </p>
+      </Card>
+
+      {/* ── Parameters ── */}
+      <div style={{ display: "flex", gap: 20, marginBottom: 20, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 10, color: T.textDim, fontFamily: "'Space Grotesk'", letterSpacing: "0.05em", textTransform: "uppercase" }}>Operating hours / year</span>
+          <div style={{ display: "flex", gap: 6 }}>
+            {[{ h: 5000, label: "5 000h" }, { h: 6000, label: "6 000h" }, { h: 7000, label: "7 000h" }, { h: 8760, label: "8 760h (24/7)" }].map(o => (
+              <button key={o.h} onClick={() => setOpHours(o.h)} style={{
+                padding: "5px 12px", borderRadius: 4, fontSize: 11, fontWeight: 600, cursor: "pointer",
+                background: opHours === o.h ? T.cyanGlow : "transparent",
+                color: opHours === o.h ? T.cyan : T.textDim,
+                border: `1px solid ${opHours === o.h ? T.cyan + "50" : T.ghost}`,
+                fontFamily: "'JetBrains Mono'",
+              }}>{o.label}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 10, color: T.textDim, fontFamily: "'Space Grotesk'", letterSpacing: "0.05em", textTransform: "uppercase" }}>Forecast horizon</span>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            {[1, 3, 5, 10].map(h => (
+              <button key={h} onClick={() => setHorizon(h)} style={{
+                padding: "5px 14px", borderRadius: 4, fontSize: 11, fontWeight: 700, cursor: "pointer",
+                background: horizon === h ? T.amberGlow : "transparent",
+                color: horizon === h ? T.amber : T.textDim,
+                border: `1px solid ${horizon === h ? T.amber + "50" : T.ghost}`,
+                fontFamily: "'JetBrains Mono'",
+              }}>{h} yr</button>
+            ))}
+            <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: 4 }}>
+              <input
+                type="number" min={1} max={50} value={horizon}
+                onChange={e => { const v = Math.max(1, Math.min(50, +e.target.value || 1)); setHorizon(v); }}
+                style={{
+                  width: 52, padding: "4px 8px", borderRadius: 4, textAlign: "center",
+                  background: T.void, color: T.amber, fontSize: 13, fontWeight: 700,
+                  fontFamily: "'JetBrains Mono'", border: `1px solid ${T.amber}50`, outline: "none",
+                }}
+              />
+              <span style={{ fontSize: 11, color: T.textDim, fontFamily: "'JetBrains Mono'" }}>yr</span>
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 10, marginLeft: "auto", alignItems: "flex-end" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={{ fontSize: 10, color: T.textDim, fontFamily: "'Space Grotesk'", letterSpacing: "0.05em", textTransform: "uppercase" }}>Type</span>
+            <select value={filterType} onChange={e => setFilterType(e.target.value)} style={{ padding: "5px 10px", borderRadius: 4, background: T.surfLow, color: T.text, fontSize: 11, border: `1px solid ${T.ghost}`, outline: "none", fontFamily: "'Space Grotesk'" }}>
+              <option value="all">All types</option>
+              <option value="corrective">MTBF-based</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="conditional">Conditional</option>
+            </select>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={{ fontSize: 10, color: T.textDim, fontFamily: "'Space Grotesk'", letterSpacing: "0.05em", textTransform: "uppercase" }}>Sort by</span>
+            <select value={sortBy} onChange={e => setSortBy(e.target.value)} style={{ padding: "5px 10px", borderRadius: 4, background: T.surfLow, color: T.text, fontSize: 11, border: `1px solid ${T.ghost}`, outline: "none", fontFamily: "'Space Grotesk'" }}>
+              <option value="demand">Annual demand ↓</option>
+              <option value="assembly">Equipment assembly</option>
+              <option value="type">Replacement type</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* ── KPIs ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px,1fr))", gap: 10, marginBottom: 20 }}>
+        {[
+          { label: "Total LRU types", value: rows.length, color: T.cyan },
+          { label: "MTBF-based (corrective)", value: corrective.length, color: T.amber },
+          { label: "Scheduled (preventive)", value: scheduled.length, color: T.green },
+          { label: "Critical items", value: criticalRows.length, color: T.red },
+          { label: `Total cost / ${horizon} yr`, value: (() => { const t = rows.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${t.toLocaleString('fr-FR')} €` : "—"; })(), color: T.green },
+          { label: "Avg. annual cost", value: (() => { const t = rows.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${Math.round(t / horizon).toLocaleString('fr-FR')} €/yr` : "—"; })(), color: T.amber },
+        ].map(k => (
+          <div key={k.label} style={{ padding: "14px 16px", borderRadius: 8, background: T.surfLow, textAlign: "center", borderLeft: `4px solid ${k.color}`, boxShadow: "0 1px 4px rgba(0,0,0,0.05)" }}>
+            <div style={{ fontSize: 22, fontWeight: 800, color: k.color, fontFamily: "'JetBrains Mono'" }}>{k.value}</div>
+            <div style={{ fontSize: 9, color: T.textMuted, marginTop: 4, fontFamily: "'Space Grotesk'", letterSpacing: "0.04em", textTransform: "uppercase", lineHeight: 1.3 }}>{k.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Table ── */}
+      <div style={{ background: T.surfLow, borderRadius: 10, overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+            <thead>
+              <tr style={{ background: T.surfHigh }}>
+                {["Assembly", "LRU / Component", "Replacement type", "Qty/unit", "Installed units", "Total LRUs", "Annual demand", `${horizon}-yr demand`, "Unit price (€)", `Cost / ${horizon} yr`, "Rep. time", "Supplier / Ref."].map(h => (
+                  <th key={h} style={{ textAlign: "left", padding: "10px 10px", color: T.textMuted, fontWeight: 700, whiteSpace: "nowrap", borderBottom: `1px solid ${T.ghost}`, fontFamily: "'Space Grotesk'", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((r, i) => (
+                <tr key={i} style={{
+                  borderBottom: `1px solid ${T.ghostLight}`,
+                  background: r.isCritical && r.annualDemand > 0 ? `${T.amber}0a` : i % 2 === 1 ? T.surfHigh + "60" : "transparent",
+                }}>
+                  <td style={{ padding: "8px 10px" }}>
+                    <Badge color={T.cyan} bg={T.cyanGlow}>{r.assembly.split(" ")[0]}</Badge>
+                  </td>
+                  <td style={{ padding: "8px 10px", minWidth: 200 }}>
+                    <div style={{ fontWeight: 600, color: T.white }}>{r.label}</div>
+                    <div style={{ fontSize: 10, color: T.textMuted, marginTop: 2 }}>{r.qtySysLabel}</div>
+                  </td>
+                  <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>
+                    <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 4, fontSize: 9, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: typeColor[r.type], background: typeBg[r.type] }}>
+                      {typeLabel[r.type]}
+                    </span>
+                    <div style={{ fontSize: 9, color: T.textMuted, marginTop: 3, fontFamily: "'JetBrains Mono'" }}>
+                      {r.mtbf ? `${r.mtbf.toLocaleString()} h MTBF` : r.life}
+                    </div>
+                  </td>
+                  <td style={{ padding: "8px 10px", textAlign: "center", fontFamily: "'JetBrains Mono'", fontWeight: 700 }}>{r.qtyPerUnit}</td>
+                  <td style={{ padding: "8px 10px", textAlign: "center", fontFamily: "'JetBrains Mono'", fontWeight: 800, color: T.cyan, fontSize: 14 }}>{r.installedUnits}</td>
+                  <td style={{ padding: "8px 10px", textAlign: "center", fontFamily: "'JetBrains Mono'" }}>{r.totalUnits}</td>
+                  <td style={{ padding: "8px 10px", textAlign: "center", fontFamily: "'JetBrains Mono'", fontWeight: 700, color: r.annualDemand > 0 ? T.amber : T.textMuted }}>
+                    {r.annualDemand > 0 ? r.annualDemand.toFixed(1) : "—"}
+                  </td>
+                  <td style={{ padding: "8px 10px", textAlign: "center" }}>
+                    <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 800, fontSize: 15, color: r.horizonDemand > 0 ? T.green : T.textMuted }}>
+                      {r.horizonDemand > 0 ? Math.ceil(r.horizonDemand) : "—"}
+                    </span>
+                  </td>
+                  <td style={{ padding: "6px 8px", textAlign: "center" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 3, justifyContent: "center" }}>
+                      <input
+                        type="number" min={0} value={r.unitPrice ?? ""}
+                        onChange={e => setPrice(r.priceKey, e.target.value)}
+                        placeholder="—"
+                        style={{
+                          width: 72, padding: "3px 6px", borderRadius: 4, textAlign: "right",
+                          background: r.unitPrice !== null ? T.cyanGlow : T.surfHigh,
+                          color: r.unitPrice !== null ? T.cyan : T.textMuted,
+                          fontSize: 12, fontWeight: 700, fontFamily: "'JetBrains Mono'",
+                          border: `1px solid ${r.unitPrice !== null ? T.cyan + "40" : T.ghost}`,
+                          outline: "none",
+                        }}
+                      />
+                      <span style={{ fontSize: 10, color: T.textMuted }}>€</span>
+                    </div>
+                    {r.unitPrice === null && <div style={{ fontSize: 9, color: T.textMuted, marginTop: 2 }}>indicative</div>}
+                  </td>
+                  <td style={{ padding: "8px 10px", textAlign: "right" }}>
+                    {r.totalCost !== null
+                      ? <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 800, color: T.amber, fontSize: 13 }}>{r.totalCost.toLocaleString('fr-FR')} €</span>
+                      : <span style={{ color: T.textMuted, fontSize: 11 }}>—</span>}
+                  </td>
+                  <td style={{ padding: "8px 10px", textAlign: "center", fontFamily: "'JetBrains Mono'", color: r.repTime >= 8 ? T.amber : T.text }}>
+                    {r.repTime}h {r.isCritical && r.annualDemand > 0 && <span title="Critical — prioritize stock">⚠️</span>}
+                  </td>
+                  <td style={{ padding: "8px 10px", fontSize: 10, color: T.textDim }}>
+                    <div>{r.supplier?.split(" / ").slice(0, 2).join(" / ")}</div>
+                    <div style={{ fontFamily: "'JetBrains Mono'", color: T.textMuted, fontSize: 9 }}>{r.ref?.slice(0, 25)}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {sorted.length === 0 && (
+          <div style={{ padding: 40, textAlign: "center", color: T.textDim }}>No items match the current filter.</div>
+        )}
+        {/* Footer totals */}
+        {sorted.length > 0 && (
+          <div style={{ padding: "10px 14px", background: T.surfHigh, borderTop: `1px solid ${T.ghost}`, display: "flex", gap: 24, flexWrap: "wrap", fontSize: 11, color: T.textDim }}>
+            <span>Showing <strong style={{ color: T.white }}>{sorted.length}</strong> LRU types</span>
+            <span>Annual demand: <strong style={{ color: T.amber }}>{sorted.reduce((a, r) => a + r.annualDemand, 0).toFixed(1)} units/yr</strong></span>
+            <span>{horizon}-yr units: <strong style={{ color: T.green }}>{Math.ceil(sorted.reduce((a, r) => a + r.horizonDemand, 0))}</strong></span>
+            <span>{horizon}-yr cost: <strong style={{ color: T.amber }}>
+              {(() => { const t = sorted.reduce((a,r) => r.totalCost ? a + r.totalCost : a, 0); return t > 0 ? `${t.toLocaleString('fr-FR')} €` : "prices not set"; })()}
+            </strong></span>
+          </div>
+        )}
+      </div>
+
+      {/* Legend */}
+      <div style={{ marginTop: 14, padding: "12px 16px", borderRadius: 8, background: T.cyanGlow, border: `1px solid ${T.cyan}30`, fontSize: 11, color: T.textDim, lineHeight: 1.7 }}>
+        <strong style={{ color: T.cyan }}>📖 Formulas —</strong>
+        {" "}<strong>MTBF-based:</strong> demand = total_LRUs × {opHours.toLocaleString()} h/yr ÷ MTBF &nbsp;|&nbsp;
+        <strong>Scheduled:</strong> demand = total_LRUs ÷ service_life (years) &nbsp;|&nbsp;
+        <span style={{ color: T.amber }}>⚠️ Critical</span> = rep. time ≥ 4h or MTBF &lt; 30 000h — ensure minimum stock level.
+      </div>
+    </div>
+  );
+}
+
 // ─── MAIN APP ────────────────────────────────────────────────────────────────
 
 export default function MEPSimulator() {
@@ -1497,17 +1878,9 @@ export default function MEPSimulator() {
   };
 
   const allBuildings = [...depotBuildings, ...stationBuildings];
+  const installedQty = computeInstalledQty(allBuildings);
 
-  const TABS = [
-    { id: "config_depot", label: "Depot", icon: "🏭" },
-    { id: "config_station", label: "Station", icon: "🚇" },
-    { id: "matrix", label: "HVAC Matrix", icon: "📋" },
-    { id: "dimensioning", label: "Sizing", icon: "📐" },
-    { id: "equipment", label: "Equipment", icon: "⚙️" },
-    { id: "summary", label: "Summary", icon: "📊" },
-    { id: "maintenance", label: "Preventive Maintenance", icon: "🔧" },
-    { id: "lru", label: "Equipment Tree", icon: "🗂" },
-  ];
+  const TABS = MODULE_TABS[activeModule];
 
   return (
     <div style={{ minHeight: "100vh", background: T.void, color: T.text, fontFamily: "'Inter', 'Segoe UI', sans-serif" }}>
@@ -1543,14 +1916,14 @@ export default function MEPSimulator() {
           <div style={{ flex: 1 }} />
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {MEP_MODULES.map(m => (
-              <button key={m.id} onClick={() => m.active && setActiveModule(m.id)}
+              <button key={m.id} onClick={() => { setActiveModule(m.id); setActiveTab(MODULE_TABS[m.id][0].id); }}
                 style={{
                   padding: "5px 12px", borderRadius: 4,
                   background: activeModule === m.id ? T.cyanGlow : "transparent",
-                  color: m.active ? (activeModule === m.id ? T.cyan : T.text) : T.textMuted,
-                  fontSize: 10, fontWeight: 600, cursor: m.active ? "pointer" : "not-allowed",
-                  opacity: m.active ? 1 : 0.35, fontFamily: "'Space Grotesk'",
-                  letterSpacing: "0.03em", border: `1px solid ${m.active ? (activeModule === m.id ? T.cyan + "30" : T.ghost) : "transparent"}`,
+                  color: activeModule === m.id ? T.cyan : T.text,
+                  fontSize: 10, fontWeight: 600, cursor: "pointer",
+                  fontFamily: "'Space Grotesk'",
+                  letterSpacing: "0.03em", border: `1px solid ${activeModule === m.id ? T.cyan + "30" : T.ghost}`,
                   transition: "all 0.15s",
                 }}>{m.icon} {m.label}</button>
             ))}
@@ -1652,19 +2025,30 @@ export default function MEPSimulator() {
           </div>
         )}
 
+        {activeTab === "spareparts" && (
+          <div>
+            <h2 style={{ margin: "0 0 4px", fontSize: 15, color: T.white }}>📦 Spare Parts Forecast — HVAC</h2>
+            <p style={{ margin: "0 0 20px", fontSize: 12, color: T.textDim }}>LRU consumption estimate over time, computed from sizing results — MTBF-based and scheduled replacements</p>
+            <SparePartsView installedQty={installedQty} />
+          </div>
+        )}
+
         {activeTab === "maintenance" && (
           <div>
-            <h2 style={{ margin: "0 0 4px", fontSize: 15, color: T.white }}>🔧 Global Preventive Maintenance Plan</h2>
-            <p style={{ margin: "0 0 20px", fontSize: 12, color: T.textDim }}>All MEP systems — HVAC · Fire · Tunnel Ventilation · Lighting · Pumps · Escalators</p>
-            <MaintenanceView />
+            <h2 style={{ margin: "0 0 4px", fontSize: 15, color: T.white }}>
+              🔧 Preventive Maintenance — {MEP_MODULES.find(m => m.id === activeModule)?.icon} {MEP_MODULES.find(m => m.id === activeModule)?.label}
+            </h2>
+            <MaintenanceView module={activeModule} />
           </div>
         )}
 
         {activeTab === "lru" && (
           <div>
-            <h2 style={{ margin: "0 0 4px", fontSize: 15, color: T.white }}>🗂 Equipment Tree — LRU Breakdown</h2>
-            <p style={{ margin: "0 0 20px", fontSize: 12, color: T.textDim }}>All MEP systems — assemblies down to Lowest Replaceable Unit level with MTBF, service life, replacement data and supplier references</p>
-            <EquipmentTreeView />
+            <h2 style={{ margin: "0 0 4px", fontSize: 15, color: T.white }}>
+              🗂 Equipment Tree — {MEP_MODULES.find(m => m.id === activeModule)?.icon} {MEP_MODULES.find(m => m.id === activeModule)?.label}
+            </h2>
+            <p style={{ margin: "0 0 20px", fontSize: 12, color: T.textDim }}>Assemblies down to Lowest Replaceable Unit level — MTBF, service life, replacement data and supplier references</p>
+            <EquipmentTreeView module={activeModule} installedQty={activeModule === "hvac" ? installedQty : {}} />
           </div>
         )}
       </div>
